@@ -28,7 +28,7 @@ def test_completed_analysis_reports_only_bounded_metrics(monkeypatch):
         "quotations": [{"supplier": "Confidential Supplier"}],
     }
 
-    returned = make_agent(result=result).process_documents(["/tmp/private.pdf"])
+    returned = make_agent(result=result).process_documents(["/tmp/private.pdf"], request_id="quote-trace-123")
 
     assert returned is result
     assert len(events) == 2
@@ -38,6 +38,7 @@ def test_completed_analysis_reports_only_bounded_metrics(monkeypatch):
     assert event["status"] == "success"
     assert event["workflow"] == "quotation_analysis"
     assert event["model"] == "test-model"
+    assert event["request_id"] == "quote-trace-123"
     assert event["metrics"] == {
         "document_count": 2,
         "quotation_count": 4,
@@ -49,6 +50,7 @@ def test_completed_analysis_reports_only_bounded_metrics(monkeypatch):
     assert evaluation_event["event_type"] == "evaluation.completed"
     assert evaluation_event["status"] == "success"
     assert evaluation_event["workflow"] == "quotation_analysis"
+    assert evaluation_event["request_id"] == "quote-trace-123"
     assert evaluation_event["metrics"]["procurement.document_count"] == 2
     assert evaluation_event["metrics"]["procurement.quote_count"] == 4
     assert evaluation_event["metrics"]["runtime.risk_finding_count"] == 1
@@ -63,11 +65,12 @@ def test_failed_analysis_is_reported_and_exception_is_preserved(monkeypatch):
     error = RuntimeError("analysis failed")
 
     with pytest.raises(RuntimeError, match="analysis failed"):
-        make_agent(error=error).process_documents(["/tmp/private.pdf"])
+        make_agent(error=error).process_documents(["/tmp/private.pdf"], request_id="quote-failed-123")
 
     assert len(events) == 1
     assert events[0]["event_type"] == "run.failed"
     assert events[0]["status"] == "failed"
+    assert events[0]["request_id"] == "quote-failed-123"
 
 
 
