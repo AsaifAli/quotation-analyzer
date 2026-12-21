@@ -49,6 +49,8 @@ class Quotation(BaseModel):
     delivery_timeline: Optional[str] = None
     contact_info: Optional[str] = None
     evidence: List[EvidenceRef] = Field(default_factory=list)
+    # Field-keyed, deterministic source references for material commercial values.
+    field_evidence: Dict[str, List[EvidenceRef]] = Field(default_factory=dict)
 
 
 class ExtractionResult(BaseModel):
