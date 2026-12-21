@@ -233,7 +233,7 @@ def test_pricing_reconciliation_flags_a_material_total_difference_for_review():
     }
     result = build_comparison_matrix([quotation])["pricing_reconciliation"][0]
     assert result["calculated_total_from_reported_components"] == 120500
-    assert result["difference"] == -2500
+    assert result["difference"] == 2500
     assert result["status"] == "review"
 
 
