@@ -39,6 +39,11 @@ def quotations_csv(result: Mapping[str, Any]) -> str:
             "support": quote.get("support"),
             "exclusions": _joined(quote.get("exclusions")),
             "line_item_count": len(quote.get("line_items") or []),
+            "field_evidence": json.dumps(
+                quote.get("field_evidence") or {},
+                ensure_ascii=False,
+                sort_keys=True,
+            ),
         })
     return pd.DataFrame(rows).to_csv(index=False)
 
@@ -89,6 +94,31 @@ def _line_item_rows(matrix: Mapping[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _field_evidence_rows(result: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Flatten quote and line-item provenance into a reviewable export sheet."""
+    rows: list[dict[str, Any]] = []
+    for quote in result.get("quotations", []) or []:
+        mapping = quote.get("field_evidence") or {}
+        if not isinstance(mapping, Mapping):
+            continue
+        for field, references in mapping.items():
+            if not isinstance(references, list):
+                continue
+            for reference in references:
+                if not isinstance(reference, Mapping):
+                    continue
+                rows.append({
+                    "Supplier": quote.get("supplier"),
+                    "Quote reference": quote.get("quote_reference"),
+                    "Quotation source": quote.get("source_document"),
+                    "Field": str(field),
+                    "Evidence source": reference.get("source"),
+                    "Location": reference.get("location"),
+                    "Excerpt": reference.get("excerpt"),
+                })
+    return rows
+
+
 def analysis_xlsx(result: Mapping[str, Any]) -> bytes:
     """Build a workbook with dedicated supplier, scope and price-check sheets."""
     out = io.BytesIO()
@@ -104,8 +134,20 @@ def analysis_xlsx(result: Mapping[str, Any]) -> bytes:
             writer, index=False, sheet_name="Risks"
         )
         pd.DataFrame(result.get("quotations", [])).drop(
-            columns=["evidence"], errors="ignore"
+            columns=["evidence", "field_evidence"], errors="ignore"
         ).to_excel(writer, index=False, sheet_name="Quotations")
+        pd.DataFrame(
+            _field_evidence_rows(result),
+            columns=[
+                "Supplier",
+                "Quote reference",
+                "Quotation source",
+                "Field",
+                "Evidence source",
+                "Location",
+                "Excerpt",
+            ],
+        ).to_excel(writer, index=False, sheet_name="Field Evidence")
         pd.DataFrame(matrix.get("suppliers", [])).to_excel(
             writer, index=False, sheet_name="Supplier Comparison"
         )
