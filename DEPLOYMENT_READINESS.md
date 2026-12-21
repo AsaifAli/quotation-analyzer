@@ -46,6 +46,34 @@ The Render manifest now configures the Gateway root for both Streamlit and FastA
 6. Test the model integration under the configured provider/session route.
 7. Confirm a content-free telemetry event is accepted when its separate token is configured.
 
+
+## Coordinated remediation verification — 22 December 2026
+
+Latest implementation commit: `2b8a3592ac5c1aeeffc3441d21e27487950e7943`.
+
+Latest inspected GitHub Actions run: [CI run 50876814852](https://github.com/AsaifAli/quotation-analyzer/actions/runs/50876814852), successful.
+
+- Automated tests: **114 passed**.
+
+Code/config remediations included in this run:
+
+- Explicit zero amounts are preserved during extraction normalization; zero is not discarded by truthiness-based fallback.
+- Supplier evidence is attached only when the excerpt actually contains the extracted supplier name. If no matching source passage exists, the evidence list remains empty rather than pointing at an unrelated first passage.
+- The root-level legacy provider module is now a backward-compatible re-export of `modules.llm_provider`, so runtime and legacy imports share the same Gateway-aware implementation.
+- The Render manifest gives both Streamlit and FastAPI services the Gateway root URL needed for their distinct server-side session exchange and inference calls.
+- Procurement reconciliation tests cover the documented one-percent tolerance, review status for a material difference, partial-check status when components are missing and explicit zero components.
+
+These are source/config and CI results, not a live hosted analysis or Studio session acceptance.
+
+## Remaining production and external gates
+
+1. Run synthetic multi-file PDF/DOCX/XLSX comparison through both the deployed FastAPI route and Streamlit rollback path; verify extraction, scoring, reconciliation, evidence links, exports and failure recovery.
+2. Validate field-level provenance for every material commercial value against the original document/page. Supplier-name matching is a useful evidence filter, not proof that each extracted price/tax/term is source-grounded.
+3. Test the `tax_included` business semantics against representative supplier quotations before changing reconciliation math; the current deterministic calculation reports its assumptions and flags missing data, but it should not silently infer tax treatment.
+4. Verify the live Studio → Gateway session → FastAPI/Streamlit route and session revocation. The manifest alignment does not prove the external Studio proxy is deployed correctly.
+5. The hosted demo still processes files temporarily and is not a durable procurement audit repository. Confidential procurement data, long-term retention and restore are not production-accepted.
+
+
 ## Demo constraints
 
 The free hosted application is a portfolio/demo service. Files are processed in temporary storage during a request and are not a durable audit repository. Use synthetic or approved sample quotations, not confidential supplier submissions. Persistent production procurement records, identity controls, retention, and operational recovery are not claimed.
