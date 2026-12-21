@@ -446,6 +446,7 @@ class QuotationIntelligenceAgent:
         analyze=True,
         stage_callback=None,
         market_query=None,
+        request_id: str | None = None,
     ):
         # Treat each call as an isolated batch. This also protects callers that
         # reuse an agent instance across analyses from stale quotations.
@@ -496,6 +497,7 @@ class QuotationIntelligenceAgent:
                 status="failed",
                 workflow="quotation_analysis",
                 duration_ms=(time.perf_counter() - started) * 1000,
+                request_id=request_id,
             )
             raise
 
@@ -509,6 +511,7 @@ class QuotationIntelligenceAgent:
             workflow="quotation_analysis",
             duration_ms=duration_ms,
             model=model_label,
+            request_id=request_id,
             metrics={
                 "document_count": int(result_metrics.get("document_count") or 0),
                 "quotation_count": int(result_metrics.get("quotation_count") or 0),
@@ -528,6 +531,7 @@ class QuotationIntelligenceAgent:
                         duration_ms=duration_ms,
                         model=model_label,
                         model_version=model_label,
+                        request_id=request_id,
                         metrics=evaluation_metrics,
                     )
             except Exception:
