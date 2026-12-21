@@ -374,3 +374,26 @@ def test_line_item_values_require_description_and_value_in_the_same_source_passa
     assert field_evidence["line_items[0].unit_price"][0]["location"] == "page 3 / table 1"
     assert field_evidence["line_items[0].total_price"][0]["location"] == "page 3 / table 1"
     assert "line_items[0].unit" in field_evidence
+
+
+def test_total_cost_does_not_claim_a_subtotal_number_because_a_total_label_appears_later():
+    from modules.ai_agent import QuotationIntelligenceAgent
+
+    agent = QuotationIntelligenceAgent.__new__(QuotationIntelligenceAgent)
+    quotation = {
+        "supplier": "Northwind",
+        "source_document": "northwind.pdf",
+        "subtotal": 100.0,
+        "tax_amount": 10.0,
+        "total_cost": 100.0,
+    }
+    evidence = [{
+        "source": "northwind.pdf",
+        "location": "page 2",
+        "text": "Subtotal 100.00. GST 10.00. Grand Total 110.00.",
+    }]
+
+    result = agent._attach_evidence(quotation, evidence)
+    assert "subtotal" in result["field_evidence"]
+    assert "tax_amount" in result["field_evidence"]
+    assert "total_cost" not in result["field_evidence"]
