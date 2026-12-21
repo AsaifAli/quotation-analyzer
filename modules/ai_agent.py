@@ -67,6 +67,11 @@ _NUMERIC_FIELD_LABELS = {
 _SOURCE_NUMBER_PATTERN = re.compile(
     r"(?<![A-Za-z0-9])[-+]?\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9])"
 )
+_LINE_ITEM_NUMERIC_LABELS = {
+    "quantity": re.compile(r"\b(?:qty|quantity|count)\b", re.IGNORECASE),
+    "unit_price": re.compile(r"\b(?:rate|unit\s+price|unit\s+rate|price\s+per\s+unit)\b", re.IGNORECASE),
+    "total_price": re.compile(r"\b(?:line\s+total|total\s+price|extended\s+price|line\s+amount)\b", re.IGNORECASE),
+}
 _TAX_INCLUDED_TERMS = {
     True: (
         "tax included", "tax inclusive", "inclusive of tax", "gst included",
@@ -100,6 +105,26 @@ def _source_contains_numeric_value(value: Any, source_text: str) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
         return False
     for match in _SOURCE_NUMBER_PATTERN.finditer(source_text):
+        parsed, _currency = _extract_amount(match.group(0))
+        if parsed is not None and math.isclose(
+            parsed,
+            float(value),
+            rel_tol=1e-6,
+            abs_tol=0.01,
+        ):
+            return True
+    return False
+
+
+def _source_supports_line_item_number(field: str, value: Any, source_text: str) -> bool:
+    label_pattern = _LINE_ITEM_NUMERIC_LABELS[field]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        return False
+    for match in _SOURCE_NUMBER_PATTERN.finditer(source_text):
+        context_start = max(0, match.start() - 48)
+        context_end = min(len(source_text), match.end() + 24)
+        if not label_pattern.search(source_text[context_start:context_end]):
+            continue
         parsed, _currency = _extract_amount(match.group(0))
         if parsed is not None and math.isclose(
             parsed,
@@ -223,7 +248,7 @@ def _field_evidence_for_quotation(
                     if field == "description":
                         supported = True
                     elif field in {"quantity", "unit_price", "total_price"}:
-                        supported = _source_contains_numeric_value(value, excerpt)
+                        supported = _source_supports_line_item_number(field, value, excerpt)
                     else:
                         normalized_value = _normalized_provenance_text(value) if isinstance(value, str) else ""
                         supported = len(normalized_value) >= 2 and normalized_value in normalized_excerpt
