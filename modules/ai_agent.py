@@ -96,6 +96,21 @@ def _normalized_provenance_text(value: str) -> str:
     return "".join(character for character in str(value).casefold() if character.isalnum())
 
 
+def _source_contains_numeric_value(value: Any, source_text: str) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        return False
+    for match in _SOURCE_NUMBER_PATTERN.finditer(source_text):
+        parsed, _currency = _extract_amount(match.group(0))
+        if parsed is not None and math.isclose(
+            parsed,
+            float(value),
+            rel_tol=1e-6,
+            abs_tol=0.01,
+        ):
+            return True
+    return False
+
+
 def _source_supports_field(field: str, value: Any, source_text: str) -> bool:
     """Match an extracted value to its own field context in the original passage.
 
@@ -129,15 +144,7 @@ def _source_supports_field(field: str, value: Any, source_text: str) -> bool:
             context_start = max(0, match.start() - 64)
             context_end = min(len(source_text), match.end() + 32)
             context = source_text[context_start:context_end]
-            if not label_pattern.search(context):
-                continue
-            parsed, _currency = _extract_amount(match.group(0))
-            if parsed is not None and math.isclose(
-                parsed,
-                float(value),
-                rel_tol=1e-6,
-                abs_tol=0.01,
-            ):
+            if label_pattern.search(context) and _source_contains_numeric_value(value, match.group(0)):
                 return True
         return False
 
@@ -180,6 +187,57 @@ def _field_evidence_for_quotation(
                 break
         if references:
             result[field] = references
+
+    # Itemized values are linked only when their description and individual
+    # value are present in the same source passage. A matching amount elsewhere
+    # in the document is not enough to establish a line-item reference.
+    line_items = quotation.get("line_items")
+    if isinstance(line_items, list):
+        for line_index, line_item in enumerate(line_items):
+            if not isinstance(line_item, dict):
+                continue
+            description = line_item.get("description")
+            normalized_description = _normalized_provenance_text(description) if isinstance(description, str) else ""
+            if len(normalized_description) < 3:
+                continue
+            item_fields = ("description", "quantity", "unit", "unit_price", "total_price")
+            for field in item_fields:
+                value = line_item.get(field)
+                if value is None:
+                    continue
+                key = f"line_items[{line_index}].{field}"
+                references: List[Dict[str, str]] = []
+                for item in evidence:
+                    if not isinstance(item, dict):
+                        continue
+                    source = str(item.get("source") or "").strip()
+                    if not source or (source_document and source != source_document):
+                        continue
+                    excerpt = item.get("text")
+                    if not isinstance(excerpt, str) or not excerpt.strip():
+                        continue
+                    normalized_excerpt = _normalized_provenance_text(excerpt)
+                    if normalized_description not in normalized_excerpt:
+                        continue
+
+                    if field == "description":
+                        supported = True
+                    elif field in {"quantity", "unit_price", "total_price"}:
+                        supported = _source_contains_numeric_value(value, excerpt)
+                    else:
+                        normalized_value = _normalized_provenance_text(value) if isinstance(value, str) else ""
+                        supported = len(normalized_value) >= 2 and normalized_value in normalized_excerpt
+                    if not supported:
+                        continue
+                    references.append({
+                        "source": source,
+                        "location": str(item.get("location") or "unknown"),
+                        "excerpt": excerpt[:600],
+                    })
+                    if len(references) == 3:
+                        break
+                if references:
+                    result[key] = references
     return result
 
 
