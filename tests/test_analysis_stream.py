@@ -28,7 +28,7 @@ def test_analysis_stream_emits_stage_events_and_the_unchanged_analysis_result(mo
         def __init__(self, gateway_token=""):
             assert gateway_token == ""
 
-        def process_documents(self, paths, query, criteria, stage_callback=None):
+        def process_documents(self, paths, query, criteria, stage_callback=None, request_id=None):
             assert len(paths) == 1
             assert query == "Compare synthetic quotations"
             assert criteria == ["cost", "terms"]
