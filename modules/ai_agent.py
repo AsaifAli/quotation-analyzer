@@ -122,8 +122,9 @@ def _source_supports_line_item_number(field: str, value: Any, source_text: str) 
         return False
     for match in _SOURCE_NUMBER_PATTERN.finditer(source_text):
         context_start = max(0, match.start() - 48)
-        context_end = min(len(source_text), match.end() + 24)
-        if not label_pattern.search(source_text[context_start:context_end]):
+        # Require the line-item label before the numeric value to avoid
+        # borrowing a later row/column label.
+        if not label_pattern.search(source_text[context_start:match.start()]):
             continue
         parsed, _currency = _extract_amount(match.group(0))
         if parsed is not None and math.isclose(
@@ -167,8 +168,9 @@ def _source_supports_field(field: str, value: Any, source_text: str) -> bool:
         label_pattern = _NUMERIC_FIELD_LABELS[field]
         for match in _SOURCE_NUMBER_PATTERN.finditer(source_text):
             context_start = max(0, match.start() - 64)
-            context_end = min(len(source_text), match.end() + 32)
-            context = source_text[context_start:context_end]
+            # Labels must precede the value. A later "Grand Total" label must
+            # not make an earlier subtotal number look like the total.
+            context = source_text[context_start:match.start()]
             if label_pattern.search(context) and _source_contains_numeric_value(value, match.group(0)):
                 return True
         return False
