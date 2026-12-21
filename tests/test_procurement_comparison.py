@@ -217,3 +217,50 @@ def test_supplier_evidence_is_attached_only_when_supplier_name_matches():
         "location": "page 3",
         "excerpt": "Contoso Ltd total INR 80,000",
     }]
+
+
+def test_pricing_reconciliation_flags_a_material_total_difference_for_review():
+    quotation = {
+        "supplier": "Contoso",
+        "currency": "INR",
+        "subtotal": 100000,
+        "tax_amount": 18000,
+        "tax_included": False,
+        "shipping_cost": 2500,
+        "discount_amount": 0,
+        "additional_charges": 0,
+        "total_cost": 120000,
+    }
+    result = build_comparison_matrix([quotation])["pricing_reconciliation"][0]
+    assert result["calculated_total_from_reported_components"] == 120500
+    assert result["difference"] == -500
+    assert result["status"] == "review"
+
+
+def test_pricing_reconciliation_marks_missing_components_as_partial_not_matched():
+    quotation = {
+        "supplier": "Northwind",
+        "currency": "INR",
+        "subtotal": 100000,
+        "tax_amount": 18000,
+        "total_cost": 118000,
+    }
+    result = build_comparison_matrix([quotation])["pricing_reconciliation"][0]
+    assert result["status"] == "partial_check"
+    assert result["calculated_total_from_reported_components"] == 118000
+
+
+def test_pricing_reconciliation_treats_explicit_zero_components_as_reported_values():
+    quotation = {
+        "supplier": "Zero Components Ltd",
+        "currency": "INR",
+        "subtotal": 0,
+        "tax_amount": 0,
+        "shipping_cost": 0,
+        "discount_amount": 0,
+        "additional_charges": 0,
+        "total_cost": 0,
+    }
+    result = build_comparison_matrix([quotation])["pricing_reconciliation"][0]
+    assert result["status"] == "matched"
+    assert result["difference"] == 0
