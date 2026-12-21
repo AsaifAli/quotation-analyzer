@@ -42,7 +42,10 @@ def test_analysis_rejects_too_many_files(monkeypatch):
 
     response = client.post(
         "/api/v1/analyses",
-        headers={"Authorization": "Bearer test-secret"},
+        headers={
+            "Authorization": "Bearer test-secret",
+            "X-Request-ID": "quotesense-trace-123",
+        },
         files=[
             ("files", ("one.txt", b"first", "text/plain")),
             ("files", ("two.txt", b"second", "text/plain")),
@@ -89,7 +92,7 @@ def test_analysis_rejects_oversized_query(monkeypatch):
 
     response = client.post(
         "/api/v1/analyses",
-        headers={"Authorization": "Bearer test-secret", "X-Request-ID": "quotesense-trace-123"},
+        headers={"Authorization": "Bearer test-secret"},
         data={"query": "this query is too long"},
         files=[
             ("files", ("quote.txt", b"quotation", "text/plain")),
@@ -284,7 +287,8 @@ def test_analysis_accepts_project_scoped_gateway_session(monkeypatch):
     monkeypatch.setattr(api_security, "verify_gateway_session", lambda token: {"active": True, "project": "quotesense", "owner_scope": "a" * 64})
 
     class DummyAgent:
-        def process_documents(self, paths, query, criteria):
+        def process_documents(self, paths, query, criteria, request_id=None):
+            assert request_id is None
             return {"status": "success", "quotations": [], "scores": []}
 
     monkeypatch.setattr("app.QuotationIntelligenceAgent", DummyAgent)
