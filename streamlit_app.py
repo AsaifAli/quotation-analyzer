@@ -1529,20 +1529,53 @@ def _render_evidence(result: dict) -> None:
     evidence = result.get("evidence", []) or []
 
     if not evidence:
-        st.info(
-            "No evidence records were returned for this analysis."
+        st.info("No document-level evidence records were returned for this analysis.")
+    else:
+        for item in evidence:
+            location = item.get("location", "Source")
+            source = item.get("source", "Evidence")
+
+            with st.expander(
+                f"{location} · {source}",
+                expanded=False,
+            ):
+                st.markdown(item.get("text", ""))
+
+    quotations = result.get("quotations", []) or []
+    if quotations:
+        st.markdown("### Field-level source evidence")
+        st.caption(
+            "Each reference links an extracted commercial field to the source "
+            "passage that positively matched it. Missing references remain "
+            "unverified and require review in the original quotation."
         )
-        return
-
-    for item in evidence:
-        location = item.get("location", "Source")
-        source = item.get("source", "Evidence")
-
-        with st.expander(
-            f"{location} · {source}",
-            expanded=False,
-        ):
-            st.markdown(item.get("text", ""))
+        for index, quotation in enumerate(quotations, 1):
+            supplier = quotation.get("supplier") or "Unknown supplier"
+            quote_ref = quotation.get("quote_reference") or f"Quotation {index}"
+            field_evidence = quotation.get("field_evidence")
+            if not isinstance(field_evidence, dict):
+                field_evidence = {}
+            with st.expander(f"{supplier} · {quote_ref}", expanded=False):
+                if not field_evidence:
+                    st.warning(
+                        "No material quotation fields were positively matched "
+                        "to the captured source passages. Review the original document."
+                    )
+                    continue
+                for field, references in field_evidence.items():
+                    st.markdown(f"**{str(field).replace('_', ' ')}**")
+                    if not isinstance(references, list) or not references:
+                        st.caption("Not verified against a source passage.")
+                        continue
+                    for reference in references:
+                        if not isinstance(reference, dict):
+                            continue
+                        source = reference.get("source") or "Source document"
+                        location = reference.get("location") or "Location not recorded"
+                        st.caption(f"{source} · {location}")
+                        excerpt = reference.get("excerpt")
+                        if isinstance(excerpt, str) and excerpt:
+                            st.write(excerpt)
 
 
 def _render_document_coverage(result: dict) -> None:
