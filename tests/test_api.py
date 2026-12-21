@@ -89,7 +89,7 @@ def test_analysis_rejects_oversized_query(monkeypatch):
 
     response = client.post(
         "/api/v1/analyses",
-        headers={"Authorization": "Bearer test-secret"},
+        headers={"Authorization": "Bearer test-secret", "X-Request-ID": "quotesense-trace-123"},
         data={"query": "this query is too long"},
         files=[
             ("files", ("quote.txt", b"quotation", "text/plain")),
@@ -103,11 +103,12 @@ def test_analysis_returns_safe_filename_and_success(monkeypatch):
     monkeypatch.setattr(config, "API_AUTH_TOKEN", "test-secret")
 
     class DummyAgent:
-        def process_documents(self, paths, query, criteria):
+        def process_documents(self, paths, query, criteria, request_id=None):
             assert len(paths) == 1
             assert Path(paths[0]).read_text() == "quotation content"
             assert query == "Compare quotations"
             assert criteria == ["cost"]
+            assert request_id == "quotesense-trace-123"
             return {"status": "success"}
 
     monkeypatch.setattr(
