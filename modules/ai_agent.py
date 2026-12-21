@@ -111,14 +111,10 @@ class QuotationIntelligenceAgent:
                     "excerpt": item.get("text", "")[:600],
                 })
 
-        quotation["evidence"] = references[:3] or [
-            {
-                "source": item["source"],
-                "location": item["location"],
-                "excerpt": item.get("text", "")[:600],
-            }
-            for item in evidence[:1]
-        ]
+        # Do not attach an arbitrary first passage when no source passage
+        # identifies this supplier. An empty evidence list is safer than a
+        # misleading provenance link.
+        quotation["evidence"] = references[:3]
 
         return quotation
 

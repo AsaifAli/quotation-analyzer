@@ -147,7 +147,13 @@ def _extract_amount(value: Any) -> tuple[Optional[float], Optional[str]]:
     detected_currency = None
     if isinstance(value, dict):
         detected_currency = _stringify(value.get("currency") or value.get("currency_code") or value.get("code"))
-        value = value.get("amount") or value.get("value") or value.get("total") or value.get("price")
+        for key in ("amount", "value", "total", "price"):
+            candidate = value.get(key)
+            if candidate is not None and candidate != "":
+                value = candidate
+                break
+        else:
+            value = None
     if value is None:
         return None, detected_currency
     if isinstance(value, (int, float)) and not isinstance(value, bool):

@@ -170,3 +170,50 @@ def test_comparison_matrix_distinguishes_multiple_bids_from_the_same_supplier():
     ]
     assert [item["quote_reference"] for item in revisions] == ["A-100", "B-200"]
 
+
+
+def test_normalize_extraction_preserves_explicit_zero_amounts():
+    result = normalize_extraction_payload({
+        "quotations": [{
+            "supplier": "Zero Rate Supplier",
+            "total_cost": {"amount": 0, "currency": "INR"},
+            "currency": "INR",
+            "subtotal": {"amount": 0},
+        }]
+    })
+    quotation = result["quotations"][0]
+    assert quotation["total_cost"] == 0.0
+    assert quotation["subtotal"] == 0.0
+
+
+def test_unmatched_supplier_does_not_receive_unrelated_evidence():
+    from modules.ai_agent import QuotationIntelligenceAgent
+
+    agent = QuotationIntelligenceAgent.__new__(QuotationIntelligenceAgent)
+    quotation = {"supplier": "Contoso"}
+    evidence = [{
+        "source": "northwind.pdf",
+        "location": "page 2",
+        "text": "Northwind Services quotation total INR 100,000",
+    }]
+
+    result = agent._attach_evidence(quotation, evidence)
+    assert result["evidence"] == []
+
+
+def test_supplier_evidence_is_attached_only_when_supplier_name_matches():
+    from modules.ai_agent import QuotationIntelligenceAgent
+
+    agent = QuotationIntelligenceAgent.__new__(QuotationIntelligenceAgent)
+    quotation = {"supplier": "Contoso"}
+    evidence = [
+        {"source": "northwind.pdf", "location": "page 2", "text": "Northwind Services"},
+        {"source": "contoso.pdf", "location": "page 3", "text": "Contoso Ltd total INR 80,000"},
+    ]
+
+    result = agent._attach_evidence(quotation, evidence)
+    assert result["evidence"] == [{
+        "source": "contoso.pdf",
+        "location": "page 3",
+        "excerpt": "Contoso Ltd total INR 80,000",
+    }]
