@@ -15,6 +15,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Request,
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +34,20 @@ from modules.document_processor import DocumentProcessingLimitError
 
 
 logger = logging.getLogger(__name__)
+
+
+def _request_correlation_id(request: Request) -> str | None:
+    """Accept only a bounded opaque correlation ID from the trusted proxy."""
+    value = (
+        request.headers.get("X-Request-ID")
+        or request.headers.get("X-Correlation-ID")
+        or ""
+    ).strip()
+    if not 8 <= len(value) <= 100:
+        return None
+    if not all(char.isalnum() or char in "._-" for char in value):
+        return None
+    return value
 
 
 class _RequestBodyTooLarge(Exception):
@@ -397,6 +412,7 @@ def ready():
     dependencies=[Depends(require_api_auth)],
 )
 async def analyze(
+    request: Request,
     files: list[UploadFile] = File(...),
     query: str = Form("Analyze quotations"),
     criteria: str = Form(""),
@@ -422,6 +438,7 @@ async def analyze(
             detail="Query, criteria and market scope exceed the configured length limit.",
         )
     scoring_weights = _parse_scoring_weights(weights)
+    request_id = _request_correlation_id(request)
 
     paths = []
     names = []
@@ -514,6 +531,7 @@ async def analyze(
             paths,
             query=query,
             criteria=criteria_list,
+            request_id=request_id,
             **_analysis_optional_kwargs(
                 scoring_weights,
                 do_market,
@@ -572,6 +590,7 @@ def _sse_frame(event_name: str, payload: dict) -> str:
     dependencies=[Depends(require_api_auth)],
 )
 async def analyze_stream(
+    request: Request,
     files: list[UploadFile] = File(...),
     query: str = Form("Analyze quotations"),
     criteria: str = Form(""),
@@ -587,6 +606,7 @@ async def analyze_stream(
     if len(query) + len(criteria) + len(market_query) > config.MAX_QUERY_CHARS:
         raise HTTPException(status_code=413, detail="Query, criteria and market scope exceed the configured length limit.")
     scoring_weights = _parse_scoring_weights(weights)
+    request_id = _request_correlation_id(request)
 
     paths = []
     names = []
@@ -688,6 +708,7 @@ async def analyze_stream(
                 paths,
                 query=query,
                 criteria=criteria_list,
+                request_id=request_id,
                 stage_callback=publish_stage,
                 **_analysis_optional_kwargs(
                     scoring_weights,
@@ -760,12 +781,14 @@ async def analyze_stream(
     dependencies=[Depends(require_api_auth)],
 )
 async def legacy_analyze(
+    request: Request,
     file: UploadFile = File(...),
     query: str = Form("Analyze quotations"),
     criteria: str = Form(""),
 ):
     return await analyze(
-        [file],
+        request=request,
+        files=[file],
         query=query,
         criteria=criteria,
     )
