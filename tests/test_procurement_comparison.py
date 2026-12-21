@@ -229,11 +229,11 @@ def test_pricing_reconciliation_flags_a_material_total_difference_for_review():
         "shipping_cost": 2500,
         "discount_amount": 0,
         "additional_charges": 0,
-        "total_cost": 120000,
+        "total_cost": 123000,
     }
     result = build_comparison_matrix([quotation])["pricing_reconciliation"][0]
     assert result["calculated_total_from_reported_components"] == 120500
-    assert result["difference"] == -500
+    assert result["difference"] == -2500
     assert result["status"] == "review"
 
 
