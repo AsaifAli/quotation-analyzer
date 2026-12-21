@@ -337,3 +337,40 @@ def test_material_quote_field_without_an_exact_source_match_has_no_provenance():
 
     result = agent._attach_evidence(quotation, evidence)
     assert "total_cost" not in result["field_evidence"]
+
+
+def test_line_item_values_require_description_and_value_in_the_same_source_passage():
+    from modules.ai_agent import QuotationIntelligenceAgent
+
+    agent = QuotationIntelligenceAgent.__new__(QuotationIntelligenceAgent)
+    quotation = {
+        "supplier": "Northwind",
+        "source_document": "northwind.pdf",
+        "line_items": [{
+            "description": "Industrial printer",
+            "quantity": 2.0,
+            "unit": "units",
+            "unit_price": 40000.0,
+            "total_price": 80000.0,
+        }],
+    }
+    evidence = [
+        {
+            "source": "northwind.pdf",
+            "location": "page 3 / table 1",
+            "text": "Industrial printer | Qty 2 units | Rate ₹40,000 | Line total ₹80,000",
+        },
+        {
+            "source": "northwind.pdf",
+            "location": "page 4",
+            "text": "Cable | Qty 2 | Rate ₹40,000 | Line total ₹80,000",
+        },
+    ]
+
+    result = agent._attach_evidence(quotation, evidence)
+    field_evidence = result["field_evidence"]
+    assert field_evidence["line_items[0].description"][0]["location"] == "page 3 / table 1"
+    assert field_evidence["line_items[0].quantity"][0]["source"] == "northwind.pdf"
+    assert field_evidence["line_items[0].unit_price"][0]["location"] == "page 3 / table 1"
+    assert field_evidence["line_items[0].total_price"][0]["location"] == "page 3 / table 1"
+    assert "line_items[0].unit" in field_evidence
