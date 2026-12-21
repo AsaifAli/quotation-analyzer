@@ -2,17 +2,24 @@
 
 ## Application topology
 
-QuoteSense is a standalone Streamlit procurement workspace. Its Render Blueprint defines one Docker web service and uses the repository Dockerfile to launch the Streamlit interface. The app uses the existing analysis pipeline; its separate FastAPI API and local Compose topology remain available for local/integration use, not as an additional Render service in the current Blueprint.
+The current `render.yaml` defines **two separate Render web services**:
 
-**Verified hosted URL:** https://quotation-analyzer-9m4i.onrender.com
+- `quotation-analyzer` — the existing Streamlit procurement workspace, built from the root `Dockerfile`; it remains a legacy/demo UI during the shared React migration.
+- `quotation-analyzer-api` — the FastAPI service built from `Dockerfile.api`; it is the backend used by the shared React QuoteSense workspace through the Studio's same-origin proxy.
 
-## Live verification — November 25, 2026
+Both service definitions configure the Portfolio LLM Gateway. The Streamlit service requires both `LLM_GATEWAY_URL` (inference/status base ending in `/v1`) and `PORTFOLIO_SESSION_GATEWAY_URL` (Gateway root for server-side handoff exchange). The FastAPI service has the same pair. Each service has its own environment values and must be configured independently in Render.
+
+**Historically checked Streamlit URL:** https://quotation-analyzer-9m4i.onrender.com
+
+The Streamlit health observation below does not establish that the FastAPI service is deployed, healthy, or correctly connected to the Studio proxy.
+
+## Historical live verification — November 25, 2026
 
 - `https://quotation-analyzer-9m4i.onrender.com/_stcore/health` returned `ok`.
 - The landing route responded with the Streamlit application shell.
 - The correct hostname is the one configured in the AI Engineering Studio project catalogue. Do not substitute the older guessed `quotation-analyzer.onrender.com` hostname.
 
-The health response confirms that the Streamlit service is reachable. It does not prove a complete document-analysis, extraction, scoring, or export workflow. Those still require a synthetic end-to-end test.
+The health response confirms that the Streamlit service was reachable at that historical check. It does not prove a complete document-analysis, extraction, scoring, export workflow, or the FastAPI service's acceptance. Those require separate synthetic end-to-end tests.
 
 ## Hosted configuration
 
@@ -27,7 +34,7 @@ The Render manifest currently declares an OpenAI-compatible provider configurati
 
 The harness token is optional for the core quotation-analysis workflow; telemetry delivery is best-effort and must never be a dependency for document processing.
 
-The README also describes portfolio Gateway handoff. The hosted service configuration must be reconciled with the website's current project launch contract before claiming that website-launched BYOK is live. Do not add provider credentials to the browser or commit secrets.
+The Render manifest now configures the Gateway root for both Streamlit and FastAPI service definitions. This source/config check does not prove the live Studio project launch, per-app cookie, Gateway exchange, or inference path. Do not add provider credentials to the browser or commit secrets.
 
 ## Synthetic readiness checklist
 
@@ -45,4 +52,4 @@ The free hosted application is a portfolio/demo service. Files are processed in 
 
 ## Local development
 
-The repository Docker Compose stack supports the API, Streamlit UI, local LiteLLM, PostgreSQL, and Redis. The local LiteLLM/Ollama services are not deployed by the single-service Render Blueprint.
+The repository Docker Compose stack supports the API, Streamlit UI, local LiteLLM, PostgreSQL, and Redis. The Render Blueprint defines the two application services above; it does not provision the local Compose database/queue services.
