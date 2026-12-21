@@ -65,6 +65,20 @@ Code/config remediations included in this run:
 
 These are source/config and CI results, not a live hosted analysis or Studio session acceptance.
 
+## Integration remediation — 22 December 2026
+
+Current main code/test head: e845304944d9b107dacc65a7e6b2379b14682f68.
+CI: [run 50888224781](https://github.com/AsaifAli/quotation-analyzer/actions/runs/50888224781) — **passed, 120 tests**.
+
+Additional code-level integration work:
+
+- Field-level quotation provenance is now carried through the legacy Streamlit fallback as well as the shared React/API data path.
+- CSV exports preserve each quotation's `field_evidence` as machine-readable JSON. Excel exports place the field/source/location/excerpt relationships on a dedicated **Field Evidence** worksheet rather than serializing nested objects into cells.
+- Export tests assert that source, location, quotation identity and field name survive round-trip.
+- The FastAPI request boundary accepts the Studio's bounded correlation ID and passes it into `run.completed`, `run.failed` and `evaluation.completed` Harness events. The event remains content-free and best-effort.
+
+Provenance is deliberately evidence-positive: a field is linked only when the captured source passage supports its value and belongs to the same quotation document. A missing link remains a review requirement; this code-level match is not a human procurement approval or live-document acceptance.
+
 ## Remaining production and external gates
 
 1. Run synthetic multi-file PDF/DOCX/XLSX comparison through both the deployed FastAPI route and Streamlit rollback path; verify extraction, scoring, reconciliation, evidence links, exports and failure recovery.
