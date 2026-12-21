@@ -291,7 +291,7 @@ def test_material_quote_fields_link_only_to_source_passages_that_contain_the_ext
             "location": "page 2",
             "text": (
                 "Northwind Systems. Quote Ref NW-2026-07. Date: 2026-06-10. "
-                "Currency INR. Subtotal ₹1,00,000. GST ₹18,000 (extra). "
+                "Currency INR. Subtotal ₹1,00,000. GST extra ₹18,000. "
                 "Shipping ₹0. Grand Total ₹1,18,000. "
                 "Payment Terms: 30% advance, 70% on acceptance."
             ),
@@ -309,6 +309,7 @@ def test_material_quote_fields_link_only_to_source_passages_that_contain_the_ext
     assert field_evidence["total_cost"][0]["source"] == "northwind.pdf"
     assert field_evidence["subtotal"][0]["location"] == "page 2"
     assert field_evidence["tax_amount"][0]["source"] == "northwind.pdf"
+    assert field_evidence["tax_included"][0]["source"] == "northwind.pdf"
     assert field_evidence["quote_reference"][0]["excerpt"].find("NW-2026-07") >= 0
     assert field_evidence["payment_terms"][0]["source"] == "northwind.pdf"
     assert "additional_charges" not in field_evidence
