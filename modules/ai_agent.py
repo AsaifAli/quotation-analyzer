@@ -2,6 +2,8 @@
 
 import json
 import logging
+import math
+import re
 import time
 from datetime import datetime, timezone
 
@@ -20,6 +22,7 @@ from .models import (
     normalize_extraction_payload,
     normalize_analysis_payload,
     normalize_recommendation_payload,
+    _extract_amount,
 )
 from .scoring import (
     validate_quotations,
@@ -33,6 +36,151 @@ from .web_search import WebSearch
 
 
 logger = logging.getLogger(__name__)
+
+
+_FIELD_PROVENANCE_FIELDS = (
+    "quote_reference",
+    "quote_date",
+    "currency",
+    "subtotal",
+    "tax_amount",
+    "tax_included",
+    "shipping_cost",
+    "discount_amount",
+    "additional_charges",
+    "total_cost",
+    "payment_terms",
+    "terms_conditions",
+    "warranty",
+    "support",
+    "validity_period",
+    "delivery_timeline",
+)
+_NUMERIC_FIELD_LABELS = {
+    "subtotal": re.compile(r"\bsub\s*total\b", re.IGNORECASE),
+    "tax_amount": re.compile(r"\b(?:tax|gst|vat|sales\s+tax|service\s+tax)\b", re.IGNORECASE),
+    "shipping_cost": re.compile(r"\b(?:shipping|freight|delivery\s+charge|transportation)\b", re.IGNORECASE),
+    "discount_amount": re.compile(r"\b(?:discount|rebate|less)\b", re.IGNORECASE),
+    "additional_charges": re.compile(r"\b(?:additional\s+charges|other\s+charges|handling|miscellaneous\s+charges)\b", re.IGNORECASE),
+    "total_cost": re.compile(r"\b(?:grand\s+total|total\s+payable|amount\s+due|quoted\s+total|total\s+cost|total)\b", re.IGNORECASE),
+}
+_SOURCE_NUMBER_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9])[-+]?\d[\d,]*(?:\.\d+)?(?![A-Za-z0-9])"
+)
+_TAX_INCLUDED_TERMS = {
+    True: (
+        "tax included", "tax inclusive", "inclusive of tax", "gst included",
+        "gst inclusive", "vat included", "vat inclusive", "including tax",
+        "including gst", "including vat",
+    ),
+    False: (
+        "tax excluded", "tax exclusive", "exclusive of tax", "gst extra",
+        "vat extra", "excluding tax", "excluding gst", "excluding vat",
+        "tax extra", "plus gst", "plus vat", "not inclusive",
+    ),
+}
+_CURRENCY_SYMBOLS = {
+    "INR": "₹",
+    "EUR": "€",
+    "GBP": "£",
+    "NGN": "₦",
+    "TRY": "₺",
+    "THB": "฿",
+    "PHP": "₱",
+    "ILS": "₪",
+    "UAH": "₴",
+}
+
+
+def _normalized_provenance_text(value: str) -> str:
+    return "".join(character for character in str(value).casefold() if character.isalnum())
+
+
+def _source_supports_field(field: str, value: Any, source_text: str) -> bool:
+    """Match an extracted value to its own field context in the original passage.
+
+    This is deliberately deterministic and conservative. It does not infer
+    provenance from a matching number elsewhere in the document.
+    """
+    if value is None:
+        return False
+
+    lowered = source_text.casefold()
+
+    if field == "tax_included":
+        if not isinstance(value, bool):
+            return False
+        return any(term in lowered for term in _TAX_INCLUDED_TERMS[value])
+
+    if field == "currency":
+        code = str(value).strip().upper()
+        if not re.fullmatch(r"[A-Z]{3}", code):
+            return False
+        if re.search(rf"(?<![A-Za-z]){re.escape(code)}(?![A-Za-z])", source_text, re.IGNORECASE):
+            return True
+        symbol = _CURRENCY_SYMBOLS.get(code)
+        return bool(symbol and symbol in source_text)
+
+    if field in _NUMERIC_FIELD_LABELS:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+            return False
+        label_pattern = _NUMERIC_FIELD_LABELS[field]
+        for match in _SOURCE_NUMBER_PATTERN.finditer(source_text):
+            context_start = max(0, match.start() - 64)
+            context_end = min(len(source_text), match.end() + 32)
+            context = source_text[context_start:context_end]
+            if not label_pattern.search(context):
+                continue
+            parsed, _currency = _extract_amount(match.group(0))
+            if parsed is not None and math.isclose(
+                parsed,
+                float(value),
+                rel_tol=1e-6,
+                abs_tol=0.01,
+            ):
+                return True
+        return False
+
+    if not isinstance(value, str):
+        return False
+    normalized_value = _normalized_provenance_text(value)
+    if len(normalized_value) < 3 or len(normalized_value) > 1200:
+        return False
+    return normalized_value in _normalized_provenance_text(source_text)
+
+
+def _field_evidence_for_quotation(
+    quotation: Dict[str, Any],
+    evidence: List[Dict[str, Any]],
+) -> Dict[str, List[Dict[str, str]]]:
+    source_document = str(quotation.get("source_document") or "").strip()
+    result: Dict[str, List[Dict[str, str]]] = {}
+    for field in _FIELD_PROVENANCE_FIELDS:
+        value = quotation.get(field)
+        if value is None:
+            continue
+        references: List[Dict[str, str]] = []
+        for item in evidence:
+            if not isinstance(item, dict):
+                continue
+            source = str(item.get("source") or "").strip()
+            if not source or (source_document and source != source_document):
+                continue
+            excerpt = item.get("text")
+            if not isinstance(excerpt, str) or not excerpt.strip():
+                continue
+            if not _source_supports_field(field, value, excerpt):
+                continue
+            references.append({
+                "source": source,
+                "location": str(item.get("location") or "unknown"),
+                "excerpt": excerpt[:600],
+            })
+            if len(references) == 3:
+                break
+        if references:
+            result[field] = references
+    return result
 
 
 def _processing_event(trace, stage, status, message, metrics=None, callback=None):
@@ -115,6 +263,7 @@ class QuotationIntelligenceAgent:
         # identifies this supplier. An empty evidence list is safer than a
         # misleading provenance link.
         quotation["evidence"] = references[:3]
+        quotation["field_evidence"] = _field_evidence_for_quotation(quotation, evidence)
 
         return quotation
 
