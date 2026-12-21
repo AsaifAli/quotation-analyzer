@@ -264,3 +264,76 @@ def test_pricing_reconciliation_treats_explicit_zero_components_as_reported_valu
     result = build_comparison_matrix([quotation])["pricing_reconciliation"][0]
     assert result["status"] == "matched"
     assert result["difference"] == 0
+
+
+def test_material_quote_fields_link_only_to_source_passages_that_contain_the_extracted_value():
+    from modules.ai_agent import QuotationIntelligenceAgent
+
+    agent = QuotationIntelligenceAgent.__new__(QuotationIntelligenceAgent)
+    quotation = {
+        "supplier": "Northwind",
+        "source_document": "northwind.pdf",
+        "quote_reference": "NW-2026-07",
+        "quote_date": "2026-06-10",
+        "currency": "INR",
+        "subtotal": 100000.0,
+        "tax_amount": 18000.0,
+        "tax_included": False,
+        "shipping_cost": 0.0,
+        "discount_amount": None,
+        "additional_charges": None,
+        "total_cost": 118000.0,
+        "payment_terms": "30% advance, 70% on acceptance",
+    }
+    evidence = [
+        {
+            "source": "northwind.pdf",
+            "location": "page 2",
+            "text": (
+                "Northwind Systems. Quote Ref NW-2026-07. Date: 2026-06-10. "
+                "Currency INR. Subtotal ₹1,00,000. GST ₹18,000 (extra). "
+                "Shipping ₹0. Grand Total ₹1,18,000. "
+                "Payment Terms: 30% advance, 70% on acceptance."
+            ),
+        },
+        {
+            "source": "other-supplier.pdf",
+            "location": "page 1",
+            "text": "Contoso quotation. Grand Total ₹1,25,000.",
+        },
+    ]
+
+    result = agent._attach_evidence(quotation, evidence)
+
+    field_evidence = result["field_evidence"]
+    assert field_evidence["total_cost"][0]["source"] == "northwind.pdf"
+    assert field_evidence["subtotal"][0]["location"] == "page 2"
+    assert field_evidence["tax_amount"][0]["source"] == "northwind.pdf"
+    assert field_evidence["quote_reference"][0]["excerpt"].find("NW-2026-07") >= 0
+    assert field_evidence["payment_terms"][0]["source"] == "northwind.pdf"
+    assert "additional_charges" not in field_evidence
+    assert all(
+        item["source"] == "northwind.pdf"
+        for references in field_evidence.values()
+        for item in references
+    )
+
+
+def test_material_quote_field_without_an_exact_source_match_has_no_provenance():
+    from modules.ai_agent import QuotationIntelligenceAgent
+
+    agent = QuotationIntelligenceAgent.__new__(QuotationIntelligenceAgent)
+    quotation = {
+        "supplier": "Northwind",
+        "source_document": "northwind.pdf",
+        "total_cost": 125000.0,
+        "currency": "INR",
+    }
+    evidence = [{
+        "source": "northwind.pdf",
+        "location": "page 2",
+        "text": "Northwind Systems. Subtotal ₹1,00,000. GST ₹18,000. Grand Total ₹1,18,000.",
+    }]
+
+    result = agent._attach_evidence(quotation, evidence)
+    assert "total_cost" not in result["field_evidence"]
