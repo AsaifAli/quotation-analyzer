@@ -42,10 +42,7 @@ def test_analysis_rejects_too_many_files(monkeypatch):
 
     response = client.post(
         "/api/v1/analyses",
-        headers={
-            "Authorization": "Bearer test-secret",
-            "X-Request-ID": "quotesense-trace-123",
-        },
+        headers={"Authorization": "Bearer test-secret"},
         files=[
             ("files", ("one.txt", b"first", "text/plain")),
             ("files", ("two.txt", b"second", "text/plain")),
@@ -121,7 +118,10 @@ def test_analysis_returns_safe_filename_and_success(monkeypatch):
 
     response = client.post(
         "/api/v1/analyses",
-        headers={"Authorization": "Bearer test-secret"},
+        headers={
+            "Authorization": "Bearer test-secret",
+            "X-Request-ID": "quotesense-trace-123",
+        },
         data={
             "query": "Compare quotations",
             "criteria": "cost",
