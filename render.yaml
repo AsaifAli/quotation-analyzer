@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     healthCheckPath: /_stcore/health
-    autoDeploy: true
+    autoDeployTrigger: checksPass
     envVars:
       - key: APP_ENV
         value: production
@@ -56,7 +56,7 @@ services:
     plan: free
     region: singapore
     dockerfilePath: ./Dockerfile.api
-    autoDeploy: true
+    autoDeployTrigger: checksPass
     healthCheckPath: /health
     envVars:
       - key: APP_ENV
