@@ -80,29 +80,32 @@ Human → Make the Final Decision
 
 ## Gateway session model
 
-When launched through the portfolio, QuoteSense receives a short-lived, single-use handoff code. It removes `portfolio_llm_handoff` from the browser URL before exchanging the code server-side. The resulting bearer token stays in Streamlit session state. The old `portfolio_llm_session` JWT query parameter is rejected.
+When launched through the portfolio, QuoteSense receives a short-lived, single-use handoff code. The browser launch code is removed before the first network request and exchanged server-side. The reusable Gateway bearer is never stored in browser-readable storage. The old `portfolio_llm_session` JWT query parameter is rejected.
+
+The active shared React workspace uses the Studio BFF: the Studio exchanges the code server-to-server and stores a project- and workspace-scoped HttpOnly cookie. Its same-origin proxy forwards `X-LLM-Gateway-Token` to the FastAPI service, where the request-scoped token is passed to the canonical `modules.llm_provider` adapter. The legacy Streamlit fallback exchanges server-side and keeps the short-lived bearer in Streamlit server session state.
 
 ```text
 Portfolio BYOK session
         ↓
 Single-use handoff code
         ↓
-QuoteSense server-side exchange
+Studio / Streamlit server-side exchange
         ↓
 Shared Portfolio LLM Gateway
         ↓
-Streamlit session token
+FastAPI: Studio HttpOnly-cookie proxy → request-scoped Gateway token
+Streamlit fallback: server-side Streamlit session state
 ```
 
-Configure both variables in the QuoteSense hosting environment:
+Configure these Gateway variables independently on both Render services when portfolio sessions are enabled:
 
 ```text
 LLM_GATEWAY_URL=https://<gateway-host>/v1
 PORTFOLIO_SESSION_GATEWAY_URL=https://<gateway-host>
+PORTFOLIO_SESSION_GATEWAY_ALLOWED_HOSTS=<gateway-host>
 ```
 
-`LLM_GATEWAY_URL` is the OpenAI-compatible inference and session-status base and must end in `/v1`. `PORTFOLIO_SESSION_GATEWAY_URL` is the gateway root used for code exchange. Do not point the exchange URL at local LiteLLM. If Streamlit loses its browser session state, launch QuoteSense again from the portfolio to obtain a fresh code.
-
+`LLM_GATEWAY_URL` is the OpenAI-compatible inference API and must end in `/v1`. `PORTFOLIO_SESSION_GATEWAY_URL` is the Gateway root for one-time code exchange; never point it at local LiteLLM. A valid request-scoped Gateway token takes precedence over local model/provider configuration. If a Gateway session is invalid or revoked, the request fails instead of silently retrying against the direct provider key.
 
 ### Runtime evaluation signals
 
