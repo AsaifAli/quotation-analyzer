@@ -95,3 +95,12 @@ The free hosted application is a portfolio/demo service. Files are processed in 
 ## Local development
 
 The repository Docker Compose stack supports the API, Streamlit UI, local LiteLLM, PostgreSQL, and Redis. The Render Blueprint defines the two application services above; it does not provision the local Compose database/queue services.
+
+## Coordinated portfolio remediation — current code and CI — 22 December 2026
+
+Current main commit: `6fd12c213f7015992fcaa5257b46596b9507c678`.
+GitHub Actions: [CI run 50888687573](https://github.com/AsaifAli/quotation-analyzer/actions/runs/50888687573) — **passed, 120 passed**.
+
+Current source and tests carry evidence-positive field provenance through FastAPI/React and the legacy Streamlit fallback. CSV exports preserve field evidence as structured JSON; Excel exports include a dedicated Field Evidence worksheet; tests check identity/source/location/field through export. The FastAPI analysis flow includes the Studio correlation identifier in completion/failure/evaluation Harness events. Deterministic procurement checks preserve explicit zero values, exclude unlike/unknown currencies from cost comparison, and flag pricing reconciliation differences or missing components for review.
+
+**Still partial/external:** validate every material commercial value against the original source page/sheet/cell on synthetic multi-document PDF/DOCX/XLSX workflows through both FastAPI and the Streamlit fallback. The precise semantics of `tax_included` must be checked against representative quotations before changing reconciliation arithmetic. The live Studio→Gateway session, app-cookie isolation, revocation and provider route have not been accepted end to end. Temporary upload processing is not a durable procurement audit repository; use only synthetic or approved sample data until retention and restore controls are designed and accepted.
